@@ -138,7 +138,10 @@ pub(crate) async fn create(
         result_code: None,
         result_body: None,
         result_duration: None,
-        user_id: auth_session.ok().and_then(|a| a.user.map(|u| u.id())),
+        user_id: match auth_session {
+            Ok(a) => a.user().await.map(|u| u.id),
+            Err(_) => None,
+        },
     };
 
     info!("Create feasibility request: id={}", request.id);
@@ -204,8 +207,8 @@ pub(crate) async fn read(
         from requests where id = $1"#,
         id
     )
-        .fetch_optional(&ctx.db)
-        .await?;
+    .fetch_optional(&ctx.db)
+    .await?;
     match result {
         Some(r) => match r.status {
             QueryState::Pending => Ok(StatusCode::NOT_FOUND.into_response()),
@@ -243,7 +246,8 @@ pub(crate) async fn read_all(
     OptionalQuery(limit): OptionalQuery<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
     let user_id = auth_session
-        .user
+        .user()
+        .await
         .map(|u| u.id())
         .ok_or(anyhow!("Failed to extract user from session"))
         .map_err(|e| ApiError(e, StatusCode::UNAUTHORIZED))?;
@@ -287,8 +291,8 @@ pub(crate) async fn store_result(
         request.result_duration,
         request.id
     )
-        .execute(&state.db)
-        .await?;
+    .execute(&state.db)
+    .await?;
 
     Ok(())
 }
@@ -333,10 +337,7 @@ mod tests {
             .merge(router())
             .with_state(state)
             .into_make_service_with_connect_info::<SocketAddr>();
-        let server = TestServer::builder()
-            .http_transport()
-            .build(router)
-            .unwrap();
+        let server = TestServer::builder().http_transport().build(router);
 
         let mut websocket = server
             .get_websocket("/feasibility/ws")
@@ -358,9 +359,9 @@ mod tests {
                 let msg = websocket.receive_text().await;
                 serde_json::from_str(msg.as_str()).unwrap()
             }))
-                .await
-                .unwrap()
-                .expect("timeout receiving data from websocket");
+            .await
+            .unwrap()
+            .expect("timeout receiving data from websocket");
 
         // assert
         response.assert_status(StatusCode::ACCEPTED);
@@ -381,7 +382,7 @@ mod tests {
 
         // test server
         let router = router().with_state(state);
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // dummy request data
         let query = JsonValue::Object(Default::default());
@@ -419,7 +420,7 @@ mod tests {
             format!("{}/userinfo", idp.base_url()),
             OidcValidator::new(OidcConfig::new(String::new(), String::new(), String::new())),
         )
-            .await;
+        .await;
 
         // auth layer
         let auth_layer =

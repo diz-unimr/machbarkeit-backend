@@ -22,9 +22,9 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use tower_sessions::{Expiry, MemoryStore,
-                     SessionManagerLayer,
-                     cookie::{SameSite, time::Duration},
+use tower_sessions::{
+    Expiry, MemoryStore, SessionManagerLayer,
+    cookie::{SameSite, time::Duration},
 };
 use tracing::log;
 use tracing_subscriber::EnvFilter;
@@ -74,8 +74,8 @@ pub async fn serve(config: AppConfig) -> anyhow::Result<()> {
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
-        .await
-        .map_err(|e| e.into())
+    .await
+    .map_err(|e| e.into())
 }
 
 #[derive(OpenApi)]
@@ -213,7 +213,7 @@ async fn build_api_router(
             discovery.userinfo_endpoint,
             validator,
         )
-            .await;
+        .await;
         let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
 
         Ok(router
@@ -250,7 +250,7 @@ mod tests {
 
         // test server
         let router = build_router(state, &AppConfig::default()).await.unwrap();
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // send request
         let response = server.get("/").await;
@@ -312,7 +312,7 @@ mod tests {
 
         // test server
         let router = build_router(state, &config).await.unwrap();
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // send request
         let req_url = "/feasibility/request";
@@ -325,15 +325,11 @@ mod tests {
         // assert oidc discovery
         discovery_mock.assert();
 
-        // assert redirect to auth server
+        // assert redirect to auth endpoint
         response.assert_status(StatusCode::TEMPORARY_REDIRECT);
         response.assert_header(
             "location",
-            format!(
-                "/login?next={}",
-                Encoded(config.base_url.to_owned() + req_url).to_string()
-            )
-                .to_string(),
+            format!("/login?next={}", Encoded(req_url).to_string()).to_string(),
         );
 
         // cors header is set
