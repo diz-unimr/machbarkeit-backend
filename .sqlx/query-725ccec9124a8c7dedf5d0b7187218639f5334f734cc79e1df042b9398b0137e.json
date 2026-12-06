@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "insert into requests (id,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8)\n           returning id as \"id!:_\",date as \"date!:_\" ,query as \"query!:_\",\n                     status as \"status!:_\", result_code as \"result_code:_\",result_body,result_duration as \"result_duration:_\", user_id",
+  "query": "insert into requests (id,name,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)\n           returning id as \"id!:_\", name, date as \"date!:_\", query as \"query!:_\",\n                     status as \"status!:_\", result_code as \"result_code:_\",result_body,result_duration as \"result_duration:_\", user_id",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "date!:_",
+        "name": "name",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "date!:_",
+        "ordinal": 2,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "query!:_",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "status!:_",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "result_code:_",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "result_body",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "result_duration:_",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "user_id",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,9 +104,10 @@
       }
     ],
     "parameters": {
-      "Right": 8
+      "Right": 9
     },
     "nullable": [
+      true,
       true,
       false,
       false,
@@ -106,5 +118,5 @@
       false
     ]
   },
-  "hash": "954312c10aba6180227461bc91859b1ab8f183a521d8ada08ef8b66c3f963641"
+  "hash": "725ccec9124a8c7dedf5d0b7187218639f5334f734cc79e1df042b9398b0137e"
 }

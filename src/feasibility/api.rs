@@ -56,6 +56,7 @@ impl Into<String> for QueryState {
 #[derive(ToSchema, Deserialize, Serialize, FromRow, Debug, PartialEq, Clone)]
 pub(crate) struct FeasibilityRequest {
     pub(crate) id: Uuid,
+    pub(crate) name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
     pub(crate) status: QueryState,
@@ -64,7 +65,7 @@ pub(crate) struct FeasibilityRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) result_body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) result_duration: Option<u32>,
+    pub(crate) result_duration: Option<i64>,
     #[serde(skip)]
     user_id: Option<i64>,
 }
@@ -72,17 +73,19 @@ pub(crate) struct FeasibilityRequest {
 #[derive(ToSchema, Serialize)]
 pub(crate) struct FeasibilityResult {
     pub(crate) id: Uuid,
+    name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
     pub(crate) status: ResultState,
-    pub(crate) result: Option<u32>,
-    pub(crate) duration: u32,
+    pub(crate) result: Option<i64>,
+    pub(crate) duration: i64,
 }
 
 impl From<FeasibilityRequest> for FeasibilityResult {
     fn from(request: FeasibilityRequest) -> Self {
         FeasibilityResult {
             id: request.id,
+            name: request.name,
             date: request.date,
             query: request.query,
             status: match (request.result_code, request.status) {
@@ -130,8 +133,14 @@ pub(crate) async fn create(
         ));
     }
 
+    // extract name from display
+    let name = query
+        .get("display")
+        .and_then(|d| d.as_str().map(String::from));
+
     let request = FeasibilityRequest {
         id: Uuid::new_v4(),
+        name,
         date: Utc::now(),
         query,
         status: QueryState::Pending,
@@ -148,10 +157,11 @@ pub(crate) async fn create(
 
     let result: FeasibilityRequest = sqlx::query_as!(
         FeasibilityRequest,
-        r#"insert into requests (id,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8)
-           returning id as "id!:_",date as "date!:_" ,query as "query!:_",
+        r#"insert into requests (id,name,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           returning id as "id!:_", name, date as "date!:_", query as "query!:_",
                      status as "status!:_", result_code as "result_code:_",result_body,result_duration as "result_duration:_", user_id"#,
         request.id,
+        request.name,
         request.date,
         request.query,
         request.status,
@@ -198,6 +208,7 @@ pub(crate) async fn read(
     let result: Option<FeasibilityRequest> = sqlx::query_as!(
         FeasibilityRequest,
         r#"select id as "id!:_",
+        name,
         date as "date!:_" ,
         query as "query!:_",
         status as "status!:_",
@@ -258,6 +269,7 @@ pub(crate) async fn read_all(
         sqlx::query_as!(
             FeasibilityRequest,
             r#"select r.id as "id!:_",
+        r.name,
         r.date as "date!:_" ,
         r.query as "query!:_",
         r.status as "status!:_",
