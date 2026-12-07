@@ -359,8 +359,10 @@ mod tests {
             .into_websocket()
             .await;
 
-        // dummy request data
-        let query = JsonValue::Object(Default::default());
+        // dummy request data with display property set
+        let query = json!({
+           "display": "test",
+        });
 
         // send request
         let response = server
