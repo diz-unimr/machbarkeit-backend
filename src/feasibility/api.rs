@@ -56,6 +56,7 @@ impl Into<String> for QueryState {
 #[derive(ToSchema, Deserialize, Serialize, FromRow, Debug, PartialEq, Clone)]
 pub(crate) struct FeasibilityRequest {
     pub(crate) id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
@@ -73,6 +74,7 @@ pub(crate) struct FeasibilityRequest {
 #[derive(ToSchema, Serialize)]
 pub(crate) struct FeasibilityResult {
     pub(crate) id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
@@ -470,6 +472,7 @@ mod tests {
             json!([
                 {
                     "id":"39613561-3764-3163-3434-343834636663",
+                    "name": "bla",
                     "date":"2026-04-01T22:00:00Z",
                     "query": {},
                     "status": "pending",
@@ -478,6 +481,7 @@ mod tests {
                 },
                 {
                     "id":"30623665-3632-6363-6634-653332386365",
+                    "name": "blubb",
                     "date":"2026-01-01T10:00:00Z",
                     "query": {},
                     "status": "completed",
