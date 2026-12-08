@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "select r.id as \"id!:_\",\n        r.name,\n        r.query as \"query!:_\",\n        r.last_updated as \"last_updated!:_\" ,\n        r.user_id\n        from templates r inner join users u on r.user_id = u.id where r.user_id = $1\n            order by r.last_updated desc limit $2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!:_",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "query!:_",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "query"
+          }
+        }
+      },
+      {
+        "name": "last_updated!:_",
+        "ordinal": 3,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "last_updated"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "315a692fe6ce6f09c33b446f18e5891492fa747bf17923c6edbd8bf93efbbf53"
+}

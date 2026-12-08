@@ -1,6 +1,7 @@
 use crate::auth::auth_middleware;
 use crate::config::{AppConfig, Auth, Cors};
 use crate::feasibility::api;
+use crate::feasibility::template;
 use crate::feasibility::websocket;
 use async_oidc_jwt_validator::{OidcConfig, OidcValidator};
 use auth::oidc::DiscoveryDocument;
@@ -135,7 +136,7 @@ async fn build_router(state: Arc<ApiContext>, config: &AppConfig) -> Result<Rout
         )
         .merge(build_api_router(state.clone(), config).await?)
         .with_state(state)
-        .layer(build_cors_layer(config.clone().cors)?)
+        .layer(build_cors_layer(config.cors.clone())?)
         .layer(TraceLayer::new_for_http());
 
     Ok(router)
@@ -163,7 +164,9 @@ async fn build_api_router(
     state: Arc<ApiContext>,
     config: &AppConfig,
 ) -> Result<Router<Arc<ApiContext>>, anyhow::Error> {
-    let mut router = api::router().merge(websocket::router());
+    let mut router = api::router()
+        .merge(template::router())
+        .merge(websocket::router());
 
     if let Some(mdr) = &state.mdr_endpoint {
         router = router.merge(ReverseProxy::new("/mdr", mdr.as_str()));
