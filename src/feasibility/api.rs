@@ -4,6 +4,7 @@ use http::{StatusCode, header};
 use std::cmp::max;
 
 use crate::error::ApiError;
+use crate::feasibility::{display, user_id};
 use crate::server::ApiContext;
 use anyhow::anyhow;
 use auth::users::AuthSession;
@@ -11,7 +12,6 @@ use axum::extract::ws::Utf8Bytes;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum_extra::extract::OptionalQuery;
-use axum_login::AuthUser;
 use chrono::{DateTime, Utc};
 use http::header::LOCATION;
 use log::info;
@@ -125,7 +125,7 @@ impl From<FeasibilityRequest> for FeasibilityResult {
 #[debug_handler]
 pub(crate) async fn create(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: Result<AuthSession, (StatusCode, &'static str)>,
+    auth_session: AuthSession,
     Json(query): Json<JsonValue>,
 ) -> Result<impl IntoResponse, ApiError> {
     if ctx.sender.receiver_count() < 1 {
@@ -136,9 +136,7 @@ pub(crate) async fn create(
     }
 
     // extract name from display
-    let name = query
-        .get("display")
-        .and_then(|d| d.as_str().map(String::from));
+    let name = display(&query).await.map(Some)?;
 
     let request = FeasibilityRequest {
         id: Uuid::new_v4(),
@@ -149,10 +147,7 @@ pub(crate) async fn create(
         result_code: None,
         result_body: None,
         result_duration: None,
-        user_id: match auth_session {
-            Ok(a) => a.user().await.map(|u| u.id),
-            Err(_) => None,
-        },
+        user_id: Some(user_id(auth_session).await?),
     };
 
     info!("Create feasibility request: id={}", request.id);
@@ -205,8 +200,11 @@ pub(crate) async fn create(
 #[debug_handler]
 pub(crate) async fn read(
     State(ctx): State<Arc<ApiContext>>,
+    auth_session: AuthSession,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let user_id = user_id(auth_session).await?;
+
     let result: Option<FeasibilityRequest> = sqlx::query_as!(
         FeasibilityRequest,
         r#"select id as "id!:_",
@@ -217,8 +215,9 @@ pub(crate) async fn read(
         result_code as "result_code:_",
         result_body,result_duration as "result_duration:_",
         user_id
-        from requests where id = $1"#,
-        id
+        from requests where id = $1 and user_id = $2"#,
+        id,
+        user_id
     )
     .fetch_optional(&ctx.db)
     .await?;
@@ -258,12 +257,7 @@ pub(crate) async fn read_all(
     State(ctx): State<Arc<ApiContext>>,
     OptionalQuery(limit): OptionalQuery<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = auth_session
-        .user()
-        .await
-        .map(|u| u.id())
-        .ok_or(anyhow!("Failed to extract user from session"))
-        .map_err(|e| ApiError(e, StatusCode::UNAUTHORIZED))?;
+    let user_id = user_id(auth_session).await?;
 
     let limit = max(limit.unwrap_or(20), 20);
 

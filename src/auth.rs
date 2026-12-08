@@ -42,7 +42,7 @@ pub async fn auth_middleware(
     request: Request,
     next: Next,
 ) -> impl IntoResponse {
-    match creds.clone() {
+    match creds {
         Some(c) => {
             if state.auth.is_some() {
                 match auth_session
@@ -52,7 +52,15 @@ pub async fn auth_middleware(
                     }))
                     .await
                 {
-                    Ok(_) => next.run(request).await,
+                    Ok(Some(user)) => {
+                        if let Err(e) = auth_session.login(&user).await {
+                            return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+                                .into_response();
+                        }
+
+                        next.run(request).await
+                    }
+                    Ok(None) => StatusCode::UNAUTHORIZED.into_response(),
                     Err(e) => (StatusCode::UNAUTHORIZED, e.to_string()).into_response(),
                 }
             } else {

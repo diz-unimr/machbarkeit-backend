@@ -1,5 +1,5 @@
 /target
 /auth/target
 .idea
-db.sqlite
+db.sqlite*
 /deploy
