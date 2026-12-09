@@ -7,7 +7,7 @@ use crate::error::ApiError;
 use crate::feasibility::{display, user_id};
 use crate::server::ApiContext;
 use anyhow::anyhow;
-use auth::users::AuthSession;
+use auth::users::OptionalAuthSession;
 use axum::extract::ws::Utf8Bytes;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -125,7 +125,7 @@ impl From<FeasibilityRequest> for FeasibilityResult {
 #[debug_handler]
 pub(crate) async fn create(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Json(query): Json<JsonValue>,
 ) -> Result<impl IntoResponse, ApiError> {
     if ctx.sender.receiver_count() < 1 {
@@ -147,7 +147,7 @@ pub(crate) async fn create(
         result_code: None,
         result_body: None,
         result_duration: None,
-        user_id: Some(user_id(auth_session).await?),
+        user_id: user_id(auth_session).await,
     };
 
     info!("Create feasibility request: id={}", request.id);
@@ -200,10 +200,10 @@ pub(crate) async fn create(
 #[debug_handler]
 pub(crate) async fn read(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
 
     let result: Option<FeasibilityRequest> = sqlx::query_as!(
         FeasibilityRequest,
@@ -215,7 +215,7 @@ pub(crate) async fn read(
         result_code as "result_code:_",
         result_body,result_duration as "result_duration:_",
         user_id
-        from requests where id = $1 and user_id = $2"#,
+        from requests where id = $1 and user_id is $2"#,
         id,
         user_id
     )
@@ -253,31 +253,34 @@ pub(crate) async fn read(
 )]
 #[debug_handler]
 pub(crate) async fn read_all(
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     State(ctx): State<Arc<ApiContext>>,
     OptionalQuery(limit): OptionalQuery<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
 
     let limit = max(limit.unwrap_or(20), 20);
 
     Ok(Json(
         sqlx::query_as!(
             FeasibilityRequest,
-            r#"select r.id as "id!:_",
-        r.name,
-        r.date as "date!:_" ,
-        r.query as "query!:_",
-        r.status as "status!:_",
-        r.result_code as "result_code:_",
-        r.result_body,result_duration as "result_duration:_",
-        r.user_id
-        from requests r inner join users u on r.user_id = u.id where r.user_id = $1 order by r.date desc limit $2"#,
+            r#"select id as "id!:_",
+        name,
+        date as "date!:_" ,
+        query as "query!:_",
+        status as "status!:_",
+        result_code as "result_code:_",
+        result_body,result_duration as "result_duration:_",
+        user_id
+        from requests where user_id is $1 order by date desc limit $2"#,
             user_id,
             limit
         )
-            .fetch_all(&ctx.db)
-            .await?.into_iter().map(FeasibilityResult::from).collect::<Vec<_>>(),
+        .fetch_all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(FeasibilityResult::from)
+        .collect::<Vec<_>>(),
     ))
 }
 

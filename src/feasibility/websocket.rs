@@ -83,8 +83,8 @@ mod tests {
     use super::*;
     use axum_test::{TestResponse, TestServer};
     use http::StatusCode;
+    use serde_json::json;
     use sqlx::SqlitePool;
-    use sqlx::types::JsonValue;
 
     use tokio::sync::broadcast;
     use tokio_retry::Retry;
@@ -116,8 +116,10 @@ mod tests {
             .into_websocket()
             .await;
 
-        // dummy request data
-        let query = JsonValue::Object(Default::default());
+        // dummy request data with display property set
+        let query = json!({
+           "display": "test",
+        });
 
         // send request
         let response = server.post("/feasibility/request").json(&query).await;

@@ -1,6 +1,8 @@
 use anyhow::anyhow;
 use async_oidc_jwt_validator::OidcValidator;
+use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
+use axum::http::request::Parts;
 use axum_login::{AuthUser, AuthnBackend, UserId};
 use log::{debug, error};
 use oauth2::{
@@ -230,3 +232,17 @@ impl AuthnBackend for Backend {
 
 // type alias for AuthSession
 pub type AuthSession = axum_login::AuthSession<Backend>;
+
+pub struct OptionalAuthSession(pub Option<AuthSession>);
+
+impl<S> FromRequestParts<S> for OptionalAuthSession
+where
+    S: Send + Sync,
+{
+    type Rejection = !;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let session = AuthSession::from_request_parts(parts, state).await.ok();
+        Ok(Self(session))
+    }
+}

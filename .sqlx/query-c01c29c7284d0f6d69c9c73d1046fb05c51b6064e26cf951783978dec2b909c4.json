@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "delete from templates where id = $1 and user_id is $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "c01c29c7284d0f6d69c9c73d1046fb05c51b6064e26cf951783978dec2b909c4"
+}
