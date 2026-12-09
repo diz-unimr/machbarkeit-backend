@@ -9,13 +9,13 @@ pub mod api;
 pub mod template;
 pub mod websocket;
 
-pub async fn user_id(session: AuthSession) -> Result<i64, ApiError> {
-    session
-        .user()
-        .await
-        .map(|u| u.id())
-        .ok_or(anyhow!("Failed to extract user from session"))
-        .map_err(|e| ApiError(e, StatusCode::UNAUTHORIZED))
+/// Extract User ID from AuthSession.
+/// Returns `None` _only_ if authentication is not enabled.
+pub async fn user_id(session: Option<AuthSession>) -> Option<i64> {
+    match session {
+        Some(s) => s.user().await.map(|u| u.id()),
+        None => None,
+    }
 }
 
 pub async fn display(query: &JsonValue) -> Result<String, ApiError> {

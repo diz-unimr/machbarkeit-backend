@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "select r.id as \"id!:_\",\n        r.name,\n        r.query as \"query!:_\",\n        r.last_updated as \"last_updated!:_\" ,\n        r.user_id\n        from templates r inner join users u on r.user_id = u.id where r.user_id = $1\n            order by r.last_updated desc limit $2",
+  "query": "update templates set name = $1, query = $2, last_updated = $3\n           where id = $4 and user_id is $5\n           returning id as \"id!:_\", name, query as \"query!:_\", last_updated as \"last_updated!:_\", user_id",
   "describe": {
     "columns": [
       {
@@ -60,15 +60,15 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 5
     },
     "nullable": [
       true,
       false,
       false,
       false,
-      false
+      true
     ]
   },
-  "hash": "315a692fe6ce6f09c33b446f18e5891492fa747bf17923c6edbd8bf93efbbf53"
+  "hash": "5348a8a6501d5e664d61e5158a937aec588ec7fbb25328dea3de7e634c460e6f"
 }

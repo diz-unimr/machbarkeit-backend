@@ -4,6 +4,6 @@ create table if not exists templates
     name         text                   not null,
     query        text                   not null,
     last_updated datetime with timezone not null,
-    user_id      integer                not null,
+    user_id      integer,
     foreign key (user_id) references users (id)
 );

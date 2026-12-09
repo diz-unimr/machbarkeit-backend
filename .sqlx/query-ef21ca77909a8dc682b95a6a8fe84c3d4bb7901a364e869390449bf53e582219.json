@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "select r.id as \"id!:_\",\n        r.name,\n        r.date as \"date!:_\" ,\n        r.query as \"query!:_\",\n        r.status as \"status!:_\",\n        r.result_code as \"result_code:_\",\n        r.result_body,result_duration as \"result_duration:_\",\n        r.user_id\n        from requests r inner join users u on r.user_id = u.id where r.user_id = $1 order by r.date desc limit $2",
+  "query": "select id as \"id!:_\",\n        name,\n        date as \"date!:_\" ,\n        query as \"query!:_\",\n        status as \"status!:_\",\n        result_code as \"result_code:_\",\n        result_body,result_duration as \"result_duration:_\",\n        user_id\n        from requests where id = $1 and user_id is $2",
   "describe": {
     "columns": [
       {
@@ -118,5 +118,5 @@
       true
     ]
   },
-  "hash": "c83516c0100a2c42a9a9b23b3cde61cf8d03995173cf1952d3831fa9a65c5a7c"
+  "hash": "ef21ca77909a8dc682b95a6a8fe84c3d4bb7901a364e869390449bf53e582219"
 }

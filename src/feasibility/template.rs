@@ -1,7 +1,7 @@
 use crate::error::ApiError;
 use crate::feasibility::{display, user_id};
 use crate::server::ApiContext;
-use auth::users::AuthSession;
+use auth::users::OptionalAuthSession;
 use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post, put};
@@ -34,7 +34,7 @@ pub(crate) struct FeasibilityTemplate {
     query: JsonValue,
     last_updated: DateTime<Utc>,
     #[serde(skip)]
-    user_id: i64,
+    user_id: Option<i64>,
 }
 
 /// Create a Feasibility template
@@ -59,11 +59,11 @@ pub(crate) struct FeasibilityTemplate {
 #[debug_handler]
 pub(crate) async fn create(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Json(query): Json<JsonValue>,
 ) -> Result<impl IntoResponse, ApiError> {
     let name = display(&query).await?;
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
 
     let template = FeasibilityTemplate {
         id: Uuid::new_v4(),
@@ -107,13 +107,13 @@ pub(crate) async fn create(
 #[debug_handler]
 pub(crate) async fn remove(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
 
     let result: SqliteQueryResult = sqlx::query!(
-        "delete from templates where id = $1 and user_id = $2",
+        "delete from templates where id = $1 and user_id is $2",
         id,
         user_id
     )
@@ -145,12 +145,12 @@ pub(crate) async fn remove(
 #[debug_handler]
 pub(crate) async fn update(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Path(id): Path<Uuid>,
     Json(query): Json<JsonValue>,
 ) -> Result<impl IntoResponse, ApiError> {
     let name = display(&query).await?;
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
 
     let template = FeasibilityTemplate {
         id,
@@ -168,7 +168,7 @@ pub(crate) async fn update(
     let result: FeasibilityTemplate = sqlx::query_as!(
         FeasibilityTemplate,
         r#"update templates set name = $1, query = $2, last_updated = $3
-           where id = $4 and user_id = $5
+           where id = $4 and user_id is $5
            returning id as "id!:_", name, query as "query!:_", last_updated as "last_updated!:_", user_id"#,
         template.name,
         template.query,
@@ -194,23 +194,23 @@ pub(crate) async fn update(
 )]
 #[debug_handler]
 pub(crate) async fn read_all(
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     State(ctx): State<Arc<ApiContext>>,
     OptionalQuery(limit): OptionalQuery<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = user_id(auth_session).await?;
+    let user_id = user_id(auth_session).await;
     let limit = max(limit.unwrap_or(20), 20);
 
     Ok(Json(
         sqlx::query_as!(
             FeasibilityTemplate,
-            r#"select r.id as "id!:_",
-        r.name,
-        r.query as "query!:_",
-        r.last_updated as "last_updated!:_" ,
-        r.user_id
-        from templates r inner join users u on r.user_id = u.id where r.user_id = $1
-            order by r.last_updated desc limit $2"#,
+            r#"select id as "id!:_",
+        name,
+        query as "query!:_",
+        last_updated as "last_updated!:_",
+        user_id
+        from templates where user_id is $1
+            order by last_updated desc limit $2"#,
             user_id,
             limit
         )

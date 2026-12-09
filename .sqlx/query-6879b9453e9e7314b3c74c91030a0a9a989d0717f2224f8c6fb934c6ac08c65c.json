@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "update templates set name = $1, query = $2, last_updated = $3\n           where id = $4 and user_id = $5\n           returning id as \"id!:_\", name, query as \"query!:_\", last_updated as \"last_updated!:_\", user_id",
+  "query": "select id as \"id!:_\",\n        name,\n        query as \"query!:_\",\n        last_updated as \"last_updated!:_\",\n        user_id\n        from templates where user_id is $1\n            order by last_updated desc limit $2",
   "describe": {
     "columns": [
       {
@@ -60,15 +60,15 @@
       }
     ],
     "parameters": {
-      "Right": 5
+      "Right": 2
     },
     "nullable": [
       true,
       false,
       false,
       false,
-      false
+      true
     ]
   },
-  "hash": "a4f8dc3e8ba2d5c52860ba8cc69e78f277e4f8c2fbede25abd45d5a7c81d5a69"
+  "hash": "6879b9453e9e7314b3c74c91030a0a9a989d0717f2224f8c6fb934c6ac08c65c"
 }
