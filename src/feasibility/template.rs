@@ -179,7 +179,7 @@ pub(crate) async fn update(
         .fetch_one(&ctx.db)
         .await?;
 
-    Ok((StatusCode::CREATED, Json(result)))
+    Ok((StatusCode::OK, Json(result)))
 }
 
 /// Get Feasibility templates for a user
@@ -217,4 +217,83 @@ pub(crate) async fn read_all(
         .fetch_all(&ctx.db)
         .await?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum_test::TestServer;
+    use serde_json::{Value, json};
+    use sqlx::SqlitePool;
+    use tokio::sync::broadcast::Sender;
+
+    #[sqlx::test]
+    async fn templates_crud_test(pool: SqlitePool) {
+        let state = Arc::new(ApiContext {
+            db: pool,
+            base_url: "http://localhost".to_string(),
+            sender: Sender::new(1),
+            auth: None,
+            mdr_endpoint: None,
+        });
+
+        // test server
+        let router = router().with_state(state);
+        let server = TestServer::new(router);
+
+        // dummy request data
+        let query = json!({
+            "display": "test",
+        });
+
+        // 1. create template
+        let response = server
+            .post("/feasibility/template")
+            .json(&query.clone())
+            .await;
+
+        // assert created
+        let result: Value = response.json();
+        response.assert_status(StatusCode::CREATED);
+        response.assert_json_contains(&json!({
+            "name": "test",
+            "query": query
+        }));
+
+        // 2. update template
+        let query = json!({
+            "display": "updated",
+        });
+        let response = server
+            .put(&format!(
+                "/feasibility/template/{}",
+                result.get("id").unwrap().as_str().unwrap()
+            ))
+            .json(&query.clone())
+            .await;
+
+        // assert updated
+        let result: Value = response.json();
+        response.assert_status(StatusCode::OK);
+        response.assert_json_contains(&json!({
+            "name": "updated",
+            "query": query
+        }));
+
+        // 3. delete template
+        let response = server
+            .delete(&format!(
+                "/feasibility/template/{}",
+                result.get("id").unwrap().as_str().unwrap()
+            ))
+            .await;
+
+        // assert deleted
+        response.assert_status(StatusCode::OK);
+
+        // 4. check if get (all) is empty now
+        let response = server.get("/feasibility/template").await;
+        response.assert_status(StatusCode::OK);
+        response.assert_json(&json!([]));
+    }
 }
