@@ -56,31 +56,22 @@ service.
 
 Protected endpoints can be accessed with a **Session cookie** (public clients) or **Bearer token** (confidential)
 
+**OpenAPI**
+
+A copy of the current OpenAPI Specification is available at [docs/openapi.json](docs/openapi.json) and can be obtained
+at runtime at `/api-docs/openapi.json` or interactively at `/swagger-ui`.
+
 ### Authentication
 
 <details>
- <summary><code>GET</code> <code><b>/login</b></code> <code>(login to obtain a session cookie)</code></summary>
-
-#### Parameters
-
-> None
-
-#### Body
-
-> None
+ <summary><code>GET</code> <code><b>/login</b></code> <code>(Login to obtain a session cookie)</code></summary>
 
 #### Responses
 
-> | http code | header                                       | response            |
-> |-----------|----------------------------------------------|---------------------|
-> | `200`     |                                              |                     |
-> | `307`     | _On success:_ `Set-Cookie: {session cookie}` | `(Redirect to IDP)` |
-
-#### Example cURL (with token)
-
-> ```sh
->  curl -X GET http://localhost:3000/login
-> ```
+| Status | Description                       | Header                                       |
+|--------|-----------------------------------|----------------------------------------------|
+| `200`  | Already logged in                 |                                              |
+| `307`  | Redirect to authentication server | _On success:_ `Set-Cookie: {session cookie}` |
 
 </details>
 
@@ -88,103 +79,189 @@ Protected endpoints can be accessed with a **Session cookie** (public clients) o
 
 ### Feasibility
 
-> [!IMPORTANT]
-> Authentication required
-
 <details>
- <summary><code>POST</code> <code><b>/feasibility/request</b></code> <code>(create a feasibility request)</code></summary>
+ <summary><code>POST</code> <code><b>/feasibility/request</b></code> <code>(Create a feasibility request)</code></summary>
 
-#### Parameters
+#### Request Body
 
-> None
-
-#### Body
-
-> | content-type          | data type             | required |
-> |-----------------------|-----------------------|----------|
-> | `application/sq+json` | Structured query (sq) | true     |
+* **Required:** `true`
+* **Content-Type:** `application/sq+json`
+* **Schema:** [`StructuredQuery`](#structuredquery)
 
 #### Responses
 
-> | http code | content-type               | header                       | response                                                 |
-> |-----------|----------------------------|------------------------------|----------------------------------------------------------|
-> | `203`     |                            | `Location: {request (uu)id}` |                                                          |
-> | `503`     | `text/plain;charset=UTF-8` |                              | _No feasibility service subscribed to execute the query_ |
+| Status | Description                                            | Headers                                                | Content-Type       | Schema                                      |
+|:-------|:-------------------------------------------------------|:-------------------------------------------------------|:-------------------|:--------------------------------------------|
+| `203`  | Request accepted. See Location header for result       | `Location` (`string`): Result endpoint for the request | `application/json` | [`FeasibilityRequest`](#feasibilityrequest) |
+| `503`  | No feasibility service subscribed to execute the query | -                                                      | `text/plain`       | `string`                                    |
 
 ⚠️ The actual feasibility result can be obtained by polling the endpoint returned by the `Location`-Header. Currently,
 requests are not accepted if no execution service is connected via websocket.
 
-#### Example cURL (with token)
-
-> ```sh
->  curl -X POST -H "Authorization: Bearer {access token}" http://localhost:3000/feasibility/request
-> ```
-
 </details>
 
 <details>
- <summary><code>GET</code> <code><b>/feasibility/request/{id}</b></code> <code>(get a feasibility result by id)</code></summary>
+ <summary><code>GET</code> <code><b>/feasibility/request/{id}</b></code> <code>(Get a feasibility result by id)</code></summary>
 
 Request execution is asynchronous. If the result isn't available yet, this will return a `404`.
 All other responses are returned as is from the feasibility request execution service.
 
-#### Parameters
+#### Path Parameters
 
-> | name |  type      | data type      | description                            |
-> |------|------------|----------------|----------------------------------------|
-> | `id` |  required  | string         | The request's unique identifier (uuid) |
-
-#### Body
-
-> None
+| Name | Type     | Format | Required | Description |
+|:-----|:---------|:-------|:---------|:------------|
+| `id` | `string` | `uuid` | Yes      | -           |
 
 #### Responses
 
-> | http code                                                      | content-type               | response                                              |
-> |----------------------------------------------------------------|----------------------------|-------------------------------------------------------|
-> | `200`                                                          |                            | FeasibilityRequest                                    |
-> | `404`                                                          |                            |                                                       |
-> | <code>503</code><br /><code>504</code><br /><code>500</code> | `text/plain;charset=UTF-8` | Delegated error response from the feasibility service |
-
-#### Example cURL (with token)
-
-> ```sh
->  curl -X GET -H "Authorization: Bearer {access token}" http://localhost:3000/feasibility/request/00000000-0000-0000-0000-000000000000
-> ```
+| Status | Description                            | Content-Type       | Schema                                      |
+|:-------|:---------------------------------------|:-------------------|:--------------------------------------------|
+| `200`  | Ok                                     | `application/json` | [`FeasibilityRequest`](#feasibilityrequest) |
+| `404`  | Not Found. Result is not available yet | -                  | -                                           |
+| `500`  | Internal Server Error                  | `text/plain`       | `string`                                    |
+| `503`  | Service Unavailable                    | `text/plain`       | `string`                                    |
+| `504`  | Gateway Timeout                        | `text/plain`       | `string`                                    |
 
 </details>
 
 <details>
- <summary><code>GET</code> <code><b>/feasibility/request</b></code> <code>(get all feasibility requests by user)</code></summary>
+ <summary><code>GET</code> <code><b>/feasibility/request</b></code> <code>(Get all feasibility requests by user)</code></summary>
 
-Only for authorized users with a **valid session** (OIDC authentication is required).
+##### Responses
 
-#### Parameters
+| Status | Description  | Content-Type       | Schema                                             |
+|:-------|:-------------|:-------------------|:---------------------------------------------------|
+| `200`  | Ok           | `application/json` | Array of [`FeasibilityResult`](#feasibilityresult) |
+| `401`  | Unauthorized | `text/plain`       | `string`                                           |
 
-> None
+</details>
 
-#### Body
+**Feasibility request templates**
 
-> None
+<details>
+ <summary><code>POST</code> <code><b>/feasibility/template</b></code> <code>(Create a request template)</code></summary>
+
+#### Request Body
+
+* **Required:** `true`
+* **Content-Type:** `application/sq+json`
+* **Schema:** [`StructuredQuery`](#structuredquery)
 
 #### Responses
 
-> | http code                                                    | content-type               | response                                              |
-> |--------------------------------------------------------------|----------------------------|-------------------------------------------------------|
-> | `200`                                                        | application/json           | FeasibilityRequest[]                                  |
-> | `401`                                                        |                            | _Failed to extract user from session_                 |
+| Status | Description                            | Content-Type       | Schema                                        |
+|:-------|:---------------------------------------|:-------------------|:----------------------------------------------|
+| `201`  | Template created                       | `application/json` | [`FeasibilityTemplate`](#feasibilitytemplate) |
+| `409`  | Template with that name already exists | `text/plain`       | `string`                                      |
 
-#### Example cURL (with token)
+</details>
 
-> ```sh
->  curl -X GET -H "Cookie: id={session}" http://localhost:3000/feasibility/request
-> ```
+<details>
+ <summary><code>PUT</code> <code><b>/feasibility/template/{id}</b></code> <code>(Update a Feasibility template by id)</code></summary>
+
+#### Path Parameters
+
+| Name | Type     | Format | Required | Description |
+|:-----|:---------|:-------|:---------|:------------|
+| `id` | `string` | `uuid` | Yes      | -           |
+
+#### Request Body
+
+* **Required:** `true`
+* **Content-Type:** `application/sq+json`
+* **Schema:** [`StructuredQuery`](#structuredquery)
+
+#### Responses
+
+| Status | Description      | Content-Type       | Schema                                        |
+|:-------|:-----------------|:-------------------|:----------------------------------------------|
+| `200`  | Template updated | `application/json` | [`FeasibilityTemplate`](#feasibilitytemplate) |
+| `404`  | Not Found        | -                  | -                                             |
+
+</details>
+
+<details>
+<summary><code>DELETE</code> <code><b>/feasibility/template/{id}</b></code> <code>(Delete a Feasibility template by id)</code></summary>
+
+#### Path Parameters
+
+| Name | Type     | Format | Required | Description |
+|:-----|:---------|:-------|:---------|:------------|
+| `id` | `string` | `uuid` | Yes      | -           |
+
+#### Responses
+
+| Status | Description | Content-Type | Schema |
+|:-------|:------------|:-------------|:-------|
+| `200`  | Ok          | -            | -      |
+| `404`  | Not Found   | -            | -      |
+
+</details>
+
+<details>
+<summary><code>GET</code> <code><b>/feasibility/template</b></code> <code>(Get Feasibility templates for a user)</code></summary>
+
+#### Responses
+
+| Status | Description | Content-Type       | Schema                                                 |
+|:-------|:------------|:-------------------|:-------------------------------------------------------|
+| `200`  | Ok          | `application/json` | Array of [`FeasibilityTemplate`](#feasibilitytemplate) |
 
 </details>
 
 **Feasibility websocket (wss)**
 
-<summary><code><b>/feasibility/ws</b></code> <code>(subscribe to incoming feasibility requests)</code></summary>
+<summary><code><b>/feasibility/ws</b></code> <code>(Subscribe to incoming feasibility requests)</code></summary>
+
+### Schemas
+
+#### `FeasibilityRequest`
+
+| Property          | Type                                  | Format      | Required | Constraints / Notes    |
+|:------------------|:--------------------------------------|:------------|:---------|:-----------------------|
+| `id`              | `string`                              | `uuid`      | Yes      | -                      |
+| `date`            | `string`                              | `date-time` | Yes      | -                      |
+| `name`            | `string \| null`                      | -           | No       | Nullable               |
+| `query`           | [`StructuredQuery`](#structuredquery) | -           | Yes      | -                      |
+| `status`          | [`QueryState`](#querystate)           | -           | Yes      | -                      |
+| `result_body`     | `string \| null`                      | -           | No       | Nullable               |
+| `result_code`     | `integer \| null`                     | `int32`     | No       | Nullable, `minimum: 0` |
+| `result_duration` | `integer \| null`                     | `int64`     | No       | Nullable               |
+
+#### `FeasibilityResult`
+
+| Property   | Type                                  | Format      | Required | Constraints / Notes |
+|:-----------|:--------------------------------------|:------------|:---------|:--------------------|
+| `id`       | `string`                              | `uuid`      | Yes      | -                   |
+| `date`     | `string`                              | `date-time` | Yes      | -                   |
+| `duration` | `integer`                             | `int64`     | Yes      | -                   |
+| `name`     | `string \| null`                      | -           | No       | Nullable            |
+| `query`    | [`StructuredQuery`](#structuredquery) | -           | Yes      | -                   |
+| `result`   | `integer \| null`                     | `int64`     | No       | Nullable            |
+| `status`   | [`ResultState`](#resultstate)         | -           | Yes      | -                   |
+
+#### `FeasibilityTemplate`
+
+| Property       | Type                                  | Format      | Required | Constraints / Notes |
+|:---------------|:--------------------------------------|:------------|:---------|:--------------------|
+| `id`           | `string`                              | `uuid`      | Yes      | -                   |
+| `last_updated` | `string`                              | `date-time` | Yes      | -                   |
+| `name`         | `string`                              | -           | Yes      | -                   |
+| `query`        | [`StructuredQuery`](#structuredquery) | -           | Yes      | -                   |
+
+#### `QueryState`
+
+* **Type:** `string`
+* **Allowed values:** `"pending"`, `"completed"`
+
+#### `ResultState`
+
+* **Type:** `string`
+* **Allowed values:** `"pending"`, `"completed"`, `"error"`
+
+#### `StructuredQuery`
+
+* **Type:** JSON Object in the Structured Query format (`application/sq+json`).
 
 ------------------------------------------------------------------------------------------
 
@@ -222,7 +299,7 @@ Docker compose:
 
 ```yaml
 backend:
-image: ghcr.io/diz-unimr/machbarkeit-backend:1.3.3
+image: ghcr.io/diz-unimr/machbarkeit-backend:1.4.0
 environment:
   LOG_LEVEL: debug
   BASE_URL: http://localhost:3000

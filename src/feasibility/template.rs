@@ -97,7 +97,7 @@ pub(crate) async fn create(
 /// Delete a Feasibility template by id
 #[utoipa::path(
     delete,
-    path = "/feasibility/request/{id}",
+    path = "/feasibility/template/{id}",
     responses(
         (status = 200, description = "Ok", body = ()),
         (status = 404, description = "Not Found", body = ()),
