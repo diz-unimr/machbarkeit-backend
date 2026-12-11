@@ -1,13 +1,15 @@
+use anyhow::anyhow;
 use async_oidc_jwt_validator::OidcValidator;
+use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
+use axum::http::request::Parts;
 use axum_login::{AuthUser, AuthnBackend, UserId};
 use log::{debug, error};
 use oauth2::{
-    AuthorizationCode, CsrfToken, EndpointNotSet,
-    EndpointSet,
-    Scope,
-    TokenResponse,
-    basic::{BasicClient, BasicRequestTokenError}, reqwest, url::Url,
+    AuthorizationCode, CsrfToken, EndpointNotSet, EndpointSet, Scope, TokenResponse,
+    basic::{BasicClient, BasicRequestTokenError},
+    reqwest,
+    url::Url,
 };
 use serde::Deserialize;
 use serde_derive::Serialize;
@@ -89,10 +91,13 @@ pub enum BackendError {
 
     #[error(transparent)]
     JWT(jsonwebtoken::errors::Error),
+
+    #[error(transparent)]
+    Other(anyhow::Error),
 }
 
 pub type BasicClientSet =
-BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>;
+    BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>;
 
 #[derive(Clone)]
 pub struct Backend {
@@ -130,6 +135,38 @@ impl Backend {
             .add_scope(Scope::new("openid".to_string()))
             .url()
     }
+
+    async fn login_user(&self, access_token: String) -> Result<User, BackendError> {
+        // use access token to request user info
+        let user_info = reqwest::Client::new()
+            .get(&self.userinfo_endpoint)
+            .header(AUTHORIZATION.as_str(), format!("Bearer {}", access_token))
+            .send()
+            .await
+            .map_err(BackendError::Reqwest)?
+            .json::<UserInfo>()
+            .await
+            .map_err(BackendError::Reqwest)?;
+
+        // persist user in our database so we can use `get_user`
+        let user = sqlx::query_as(
+            r#"
+                        insert into users (name, email, access_token)
+                        values (?, ?, ?)
+                        on conflict(email) do update
+                        set access_token = excluded.access_token
+                        returning *
+                        "#,
+        )
+        .bind(user_info.name)
+        .bind(user_info.email)
+        .bind(access_token)
+        .fetch_one(&self.db)
+        .await
+        .map_err(BackendError::Sqlx)?;
+
+        Ok(user)
+    }
 }
 
 impl AuthnBackend for Backend {
@@ -150,7 +187,10 @@ impl AuthnBackend for Backend {
                 {
                     Ok(claims) => {
                         debug!("Valid token for sub: {}", claims.sub);
-                        Ok(None)
+
+                        let user = self.login_user(bearer_creds.token).await?;
+
+                        Ok(Some(user))
                     }
                     Err(e) => {
                         error!("Bearer token validation failed: {}", e);
@@ -161,7 +201,7 @@ impl AuthnBackend for Backend {
             Credentials::OAuth(oauth_creds) => {
                 // ensure the CSRF state has not been tampered with
                 if oauth_creds.old_state.secret() != oauth_creds.new_state.secret() {
-                    return Ok(None);
+                    return Err(BackendError::Other(anyhow!("CSRF state validation failed")));
                 };
 
                 // process authorization code, expecting a token response back
@@ -175,34 +215,7 @@ impl AuthnBackend for Backend {
                     .secret()
                     .to_string();
 
-                // use access token to request user info
-                let user_info = reqwest::Client::new()
-                    .get(&self.userinfo_endpoint)
-                    .header(AUTHORIZATION.as_str(), format!("Bearer {}", access_token))
-                    .send()
-                    .await
-                    .map_err(Self::Error::Reqwest)?
-                    .json::<UserInfo>()
-                    .await
-                    .map_err(Self::Error::Reqwest)?;
-
-                // persist user in our database so we can use `get_user`
-                let user = sqlx::query_as(
-                    r#"
-                        insert into users (name, email, access_token)
-                        values (?, ?, ?)
-                        on conflict(email) do update
-                        set access_token = excluded.access_token
-                        returning *
-                        "#,
-                )
-                    .bind(user_info.name)
-                    .bind(user_info.email)
-                    .bind(access_token)
-                    .fetch_one(&self.db)
-                    .await
-                    .map_err(Self::Error::Sqlx)?;
-
+                let user = self.login_user(access_token).await?;
                 Ok(Some(user))
             }
         }
@@ -219,3 +232,17 @@ impl AuthnBackend for Backend {
 
 // type alias for AuthSession
 pub type AuthSession = axum_login::AuthSession<Backend>;
+
+pub struct OptionalAuthSession(pub Option<AuthSession>);
+
+impl<S> FromRequestParts<S> for OptionalAuthSession
+where
+    S: Send + Sync,
+{
+    type Rejection = !;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let session = AuthSession::from_request_parts(parts, state).await.ok();
+        Ok(Self(session))
+    }
+}

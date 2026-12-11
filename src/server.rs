@@ -1,6 +1,7 @@
 use crate::auth::auth_middleware;
 use crate::config::{AppConfig, Auth, Cors};
 use crate::feasibility::api;
+use crate::feasibility::template;
 use crate::feasibility::websocket;
 use async_oidc_jwt_validator::{OidcConfig, OidcValidator};
 use auth::oidc::DiscoveryDocument;
@@ -22,9 +23,9 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use tower_sessions::{Expiry, MemoryStore,
-                     SessionManagerLayer,
-                     cookie::{SameSite, time::Duration},
+use tower_sessions::{
+    Expiry, MemoryStore, SessionManagerLayer,
+    cookie::{SameSite, time::Duration},
 };
 use tracing::log;
 use tracing_subscriber::EnvFilter;
@@ -74,17 +75,26 @@ pub async fn serve(config: AppConfig) -> anyhow::Result<()> {
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
-        .await
-        .map_err(|e| e.into())
+    .await
+    .map_err(|e| e.into())
 }
 
 #[derive(OpenApi)]
 #[openapi(
     modifiers(&SecurityAddon),
     security(
-         ("Access token" = []),
+         ("Access token" = [])
     ),
-    paths(root, api::read, api::create)
+    paths(
+        root,
+        api::read, api::create, api::read_all,
+        template::create, template::update, template::remove, template::read_all,
+    ),
+    components(
+        schemas(
+            api::FeasibilityRequest, api::FeasibilityResult, template::FeasibilityTemplate,
+        )
+    )
 )]
 struct ApiDoc;
 
@@ -92,19 +102,17 @@ struct SecurityAddon;
 
 impl Modify for SecurityAddon {
     fn modify(&self, openapi: &mut openapi::OpenApi) {
-        openapi.components = Some(
-            openapi::ComponentsBuilder::new()
-                .security_scheme(
-                    "Access token",
-                    SecurityScheme::Http(
-                        HttpBuilder::new()
-                            .scheme(HttpAuthScheme::Bearer)
-                            .bearer_format("JWT")
-                            .build(),
-                    ),
-                )
-                .build(),
-        )
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "Access token",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .bearer_format("JWT")
+                        .build(),
+                ),
+            );
+        }
     }
 }
 
@@ -135,7 +143,7 @@ async fn build_router(state: Arc<ApiContext>, config: &AppConfig) -> Result<Rout
         )
         .merge(build_api_router(state.clone(), config).await?)
         .with_state(state)
-        .layer(build_cors_layer(config.clone().cors)?)
+        .layer(build_cors_layer(config.cors.clone())?)
         .layer(TraceLayer::new_for_http());
 
     Ok(router)
@@ -163,7 +171,9 @@ async fn build_api_router(
     state: Arc<ApiContext>,
     config: &AppConfig,
 ) -> Result<Router<Arc<ApiContext>>, anyhow::Error> {
-    let mut router = api::router().merge(websocket::router());
+    let mut router = api::router()
+        .merge(template::router())
+        .merge(websocket::router());
 
     if let Some(mdr) = &state.mdr_endpoint {
         router = router.merge(ReverseProxy::new("/mdr", mdr.as_str()));
@@ -213,7 +223,7 @@ async fn build_api_router(
             discovery.userinfo_endpoint,
             validator,
         )
-            .await;
+        .await;
         let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
 
         Ok(router
@@ -250,7 +260,7 @@ mod tests {
 
         // test server
         let router = build_router(state, &AppConfig::default()).await.unwrap();
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // send request
         let response = server.get("/").await;
@@ -312,7 +322,7 @@ mod tests {
 
         // test server
         let router = build_router(state, &config).await.unwrap();
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // send request
         let req_url = "/feasibility/request";
@@ -325,15 +335,11 @@ mod tests {
         // assert oidc discovery
         discovery_mock.assert();
 
-        // assert redirect to auth server
+        // assert redirect to auth endpoint
         response.assert_status(StatusCode::TEMPORARY_REDIRECT);
         response.assert_header(
             "location",
-            format!(
-                "/login?next={}",
-                Encoded(config.base_url.to_owned() + req_url).to_string()
-            )
-                .to_string(),
+            format!("/login?next={}", Encoded(req_url).to_string()).to_string(),
         );
 
         // cors header is set

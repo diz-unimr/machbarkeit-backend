@@ -4,14 +4,14 @@ use http::{StatusCode, header};
 use std::cmp::max;
 
 use crate::error::ApiError;
+use crate::feasibility::{display, user_id};
 use crate::server::ApiContext;
 use anyhow::anyhow;
-use auth::users::AuthSession;
+use auth::users::OptionalAuthSession;
 use axum::extract::ws::Utf8Bytes;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum_extra::extract::OptionalQuery;
-use axum_login::AuthUser;
 use chrono::{DateTime, Utc};
 use http::header::LOCATION;
 use log::info;
@@ -56,6 +56,8 @@ impl Into<String> for QueryState {
 #[derive(ToSchema, Deserialize, Serialize, FromRow, Debug, PartialEq, Clone)]
 pub(crate) struct FeasibilityRequest {
     pub(crate) id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
     pub(crate) status: QueryState,
@@ -64,7 +66,7 @@ pub(crate) struct FeasibilityRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) result_body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) result_duration: Option<u32>,
+    pub(crate) result_duration: Option<i64>,
     #[serde(skip)]
     user_id: Option<i64>,
 }
@@ -72,17 +74,20 @@ pub(crate) struct FeasibilityRequest {
 #[derive(ToSchema, Serialize)]
 pub(crate) struct FeasibilityResult {
     pub(crate) id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     date: DateTime<Utc>,
     query: JsonValue,
     pub(crate) status: ResultState,
-    pub(crate) result: Option<u32>,
-    pub(crate) duration: u32,
+    pub(crate) result: Option<i64>,
+    pub(crate) duration: i64,
 }
 
 impl From<FeasibilityRequest> for FeasibilityResult {
     fn from(request: FeasibilityRequest) -> Self {
         FeasibilityResult {
             id: request.id,
+            name: request.name,
             date: request.date,
             query: request.query,
             status: match (request.result_code, request.status) {
@@ -120,7 +125,7 @@ impl From<FeasibilityRequest> for FeasibilityResult {
 #[debug_handler]
 pub(crate) async fn create(
     State(ctx): State<Arc<ApiContext>>,
-    auth_session: Result<AuthSession, (StatusCode, &'static str)>,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Json(query): Json<JsonValue>,
 ) -> Result<impl IntoResponse, ApiError> {
     if ctx.sender.receiver_count() < 1 {
@@ -130,25 +135,30 @@ pub(crate) async fn create(
         ));
     }
 
+    // extract name from display
+    let name = display(&query).await.map(Some)?;
+
     let request = FeasibilityRequest {
         id: Uuid::new_v4(),
+        name,
         date: Utc::now(),
         query,
         status: QueryState::Pending,
         result_code: None,
         result_body: None,
         result_duration: None,
-        user_id: auth_session.ok().and_then(|a| a.user.map(|u| u.id())),
+        user_id: user_id(auth_session).await,
     };
 
     info!("Create feasibility request: id={}", request.id);
 
     let result: FeasibilityRequest = sqlx::query_as!(
         FeasibilityRequest,
-        r#"insert into requests (id,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8)
-           returning id as "id!:_",date as "date!:_" ,query as "query!:_",
+        r#"insert into requests (id,name,date,query,status,result_code,result_body,result_duration,user_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           returning id as "id!:_", name, date as "date!:_", query as "query!:_",
                      status as "status!:_", result_code as "result_code:_",result_body,result_duration as "result_duration:_", user_id"#,
         request.id,
+        request.name,
         request.date,
         request.query,
         request.status,
@@ -190,22 +200,27 @@ pub(crate) async fn create(
 #[debug_handler]
 pub(crate) async fn read(
     State(ctx): State<Arc<ApiContext>>,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
+    let user_id = user_id(auth_session).await;
+
     let result: Option<FeasibilityRequest> = sqlx::query_as!(
         FeasibilityRequest,
         r#"select id as "id!:_",
+        name,
         date as "date!:_" ,
         query as "query!:_",
         status as "status!:_",
         result_code as "result_code:_",
         result_body,result_duration as "result_duration:_",
         user_id
-        from requests where id = $1"#,
-        id
+        from requests where id = $1 and user_id is $2"#,
+        id,
+        user_id
     )
-        .fetch_optional(&ctx.db)
-        .await?;
+    .fetch_optional(&ctx.db)
+    .await?;
     match result {
         Some(r) => match r.status {
             QueryState::Pending => Ok(StatusCode::NOT_FOUND.into_response()),
@@ -238,34 +253,34 @@ pub(crate) async fn read(
 )]
 #[debug_handler]
 pub(crate) async fn read_all(
-    auth_session: AuthSession,
+    OptionalAuthSession(auth_session): OptionalAuthSession,
     State(ctx): State<Arc<ApiContext>>,
     OptionalQuery(limit): OptionalQuery<i64>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user_id = auth_session
-        .user
-        .map(|u| u.id())
-        .ok_or(anyhow!("Failed to extract user from session"))
-        .map_err(|e| ApiError(e, StatusCode::UNAUTHORIZED))?;
+    let user_id = user_id(auth_session).await;
 
     let limit = max(limit.unwrap_or(20), 20);
 
     Ok(Json(
         sqlx::query_as!(
             FeasibilityRequest,
-            r#"select r.id as "id!:_",
-        r.date as "date!:_" ,
-        r.query as "query!:_",
-        r.status as "status!:_",
-        r.result_code as "result_code:_",
-        r.result_body,result_duration as "result_duration:_",
-        r.user_id
-        from requests r inner join users u on r.user_id = u.id where r.user_id = $1 order by r.date desc limit $2"#,
+            r#"select id as "id!:_",
+        name,
+        date as "date!:_" ,
+        query as "query!:_",
+        status as "status!:_",
+        result_code as "result_code:_",
+        result_body,result_duration as "result_duration:_",
+        user_id
+        from requests where user_id is $1 order by date desc limit $2"#,
             user_id,
             limit
         )
-            .fetch_all(&ctx.db)
-            .await?.into_iter().map(FeasibilityResult::from).collect::<Vec<_>>(),
+        .fetch_all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(FeasibilityResult::from)
+        .collect::<Vec<_>>(),
     ))
 }
 
@@ -287,8 +302,8 @@ pub(crate) async fn store_result(
         request.result_duration,
         request.id
     )
-        .execute(&state.db)
-        .await?;
+    .execute(&state.db)
+    .await?;
 
     Ok(())
 }
@@ -333,10 +348,7 @@ mod tests {
             .merge(router())
             .with_state(state)
             .into_make_service_with_connect_info::<SocketAddr>();
-        let server = TestServer::builder()
-            .http_transport()
-            .build(router)
-            .unwrap();
+        let server = TestServer::builder().http_transport().build(router);
 
         let mut websocket = server
             .get_websocket("/feasibility/ws")
@@ -344,8 +356,10 @@ mod tests {
             .into_websocket()
             .await;
 
-        // dummy request data
-        let query = JsonValue::Object(Default::default());
+        // dummy request data with display property set
+        let query = json!({
+           "display": "test",
+        });
 
         // send request
         let response = server
@@ -358,9 +372,9 @@ mod tests {
                 let msg = websocket.receive_text().await;
                 serde_json::from_str(msg.as_str()).unwrap()
             }))
-                .await
-                .unwrap()
-                .expect("timeout receiving data from websocket");
+            .await
+            .unwrap()
+            .expect("timeout receiving data from websocket");
 
         // assert
         response.assert_status(StatusCode::ACCEPTED);
@@ -381,7 +395,7 @@ mod tests {
 
         // test server
         let router = router().with_state(state);
-        let server = TestServer::new(router).unwrap();
+        let server = TestServer::new(router);
 
         // dummy request data
         let query = JsonValue::Object(Default::default());
@@ -419,7 +433,7 @@ mod tests {
             format!("{}/userinfo", idp.base_url()),
             OidcValidator::new(OidcConfig::new(String::new(), String::new(), String::new())),
         )
-            .await;
+        .await;
 
         // auth layer
         let auth_layer =
@@ -457,6 +471,7 @@ mod tests {
             json!([
                 {
                     "id":"39613561-3764-3163-3434-343834636663",
+                    "name": "bla",
                     "date":"2026-04-01T22:00:00Z",
                     "query": {},
                     "status": "pending",
@@ -465,6 +480,7 @@ mod tests {
                 },
                 {
                     "id":"30623665-3632-6363-6634-653332386365",
+                    "name": "blubb",
                     "date":"2026-01-01T10:00:00Z",
                     "query": {},
                     "status": "completed",

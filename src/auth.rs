@@ -1,21 +1,21 @@
 use crate::server::ApiContext;
-use auth::oauth::{callback, CSRF_STATE_KEY, NEXT_URL_KEY};
+use auth::oauth::{CSRF_STATE_KEY, NEXT_URL_KEY, callback};
 use auth::users::{AuthSession, BearerCreds, Credentials};
 use axum::extract::{Query, Request, State};
 use axum::middleware::Next;
 use axum::routing::post;
 use axum::{
-    debug_handler, http::StatusCode,
+    Router, debug_handler,
+    http::StatusCode,
     response::{IntoResponse, Redirect},
     routing::get,
-    Router,
 };
 use axum_extra::{
-    headers::{authorization::Bearer, Authorization},
     TypedHeader,
+    headers::{Authorization, authorization::Bearer},
 };
-use axum_login::tower_sessions::Session;
 use axum_login::AuthnBackend;
+use axum_login::tower_sessions::Session;
 use serde::Deserialize;
 use std::sync::Arc;
 use urlencoding::Encoded;
@@ -42,31 +42,37 @@ pub async fn auth_middleware(
     request: Request,
     next: Next,
 ) -> impl IntoResponse {
-    match creds.clone() {
+    match creds {
         Some(c) => {
             if state.auth.is_some() {
                 match auth_session
-                    .backend
+                    .backend()
                     .authenticate(Credentials::Bearer(BearerCreds {
                         token: c.token().to_string(),
                     }))
                     .await
                 {
-                    Ok(_) => next.run(request).await,
+                    Ok(Some(user)) => {
+                        if let Err(e) = auth_session.login(&user).await {
+                            return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+                                .into_response();
+                        }
+
+                        next.run(request).await
+                    }
+                    Ok(None) => StatusCode::UNAUTHORIZED.into_response(),
                     Err(e) => (StatusCode::UNAUTHORIZED, e.to_string()).into_response(),
                 }
             } else {
                 next.run(request).await
             }
         }
-        None => match auth_session.user {
+        None => match auth_session.user().await {
             None => {
-                let login_uri = request.uri().to_string();
+                let next_uri = request.uri().to_string();
 
-                Redirect::temporary(
-                    ("/login?next=".to_string() + &*Encoded(login_uri).to_string()).as_str(),
-                )
-                .into_response()
+                Redirect::temporary(format!("/login?next={}", Encoded(next_uri)).as_str())
+                    .into_response()
             }
             Some(_) => next.run(request).await,
         },
@@ -80,10 +86,10 @@ async fn login(
     Query(NextUrl { next }): Query<NextUrl>,
 ) -> impl IntoResponse {
     // check already logged in
-    match auth_session.user {
+    match auth_session.user().await {
         Some(_) => StatusCode::OK.into_response(),
         None => {
-            let (auth_url, csrf_state) = auth_session.backend.authorize_url();
+            let (auth_url, csrf_state) = auth_session.backend().authorize_url();
 
             session
                 .insert(CSRF_STATE_KEY, csrf_state.secret())
@@ -102,7 +108,7 @@ async fn login(
 
 #[debug_handler]
 async fn logout(
-    mut auth_session: AuthSession,
+    auth_session: AuthSession,
     Query(NextUrl { next }): Query<NextUrl>,
 ) -> impl IntoResponse {
     match auth_session.logout().await {

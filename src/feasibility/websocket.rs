@@ -1,5 +1,5 @@
-use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
 use axum::Router;
+use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
 use std::net::SocketAddr;
 
 use crate::feasibility::api;
@@ -83,12 +83,12 @@ mod tests {
     use super::*;
     use axum_test::{TestResponse, TestServer};
     use http::StatusCode;
-    use sqlx::types::JsonValue;
+    use serde_json::json;
     use sqlx::SqlitePool;
 
     use tokio::sync::broadcast;
-    use tokio_retry::strategy::FixedInterval;
     use tokio_retry::Retry;
+    use tokio_retry::strategy::FixedInterval;
 
     #[sqlx::test]
     async fn websocket_read_test(pool: SqlitePool) {
@@ -108,10 +108,7 @@ mod tests {
             .merge(api::router())
             .with_state(state)
             .into_make_service_with_connect_info::<SocketAddr>();
-        let server = TestServer::builder()
-            .http_transport()
-            .build(router)
-            .unwrap();
+        let server = TestServer::builder().http_transport().build(router);
 
         let mut websocket = server
             .get_websocket("/feasibility/ws")
@@ -119,8 +116,10 @@ mod tests {
             .into_websocket()
             .await;
 
-        // dummy request data
-        let query = JsonValue::Object(Default::default());
+        // dummy request data with display property set
+        let query = json!({
+           "display": "test",
+        });
 
         // send request
         let response = server.post("/feasibility/request").json(&query).await;
