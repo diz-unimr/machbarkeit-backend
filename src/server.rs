@@ -83,9 +83,18 @@ pub async fn serve(config: AppConfig) -> anyhow::Result<()> {
 #[openapi(
     modifiers(&SecurityAddon),
     security(
-         ("Access token" = []),
+         ("Access token" = [])
     ),
-    paths(root, api::read, api::create)
+    paths(
+        root,
+        api::read, api::create, api::read_all,
+        template::create, template::update, template::remove, template::read_all,
+    ),
+    components(
+        schemas(
+            api::FeasibilityRequest, api::FeasibilityResult, template::FeasibilityTemplate,
+        )
+    )
 )]
 struct ApiDoc;
 
@@ -93,19 +102,17 @@ struct SecurityAddon;
 
 impl Modify for SecurityAddon {
     fn modify(&self, openapi: &mut openapi::OpenApi) {
-        openapi.components = Some(
-            openapi::ComponentsBuilder::new()
-                .security_scheme(
-                    "Access token",
-                    SecurityScheme::Http(
-                        HttpBuilder::new()
-                            .scheme(HttpAuthScheme::Bearer)
-                            .bearer_format("JWT")
-                            .build(),
-                    ),
-                )
-                .build(),
-        )
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "Access token",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .bearer_format("JWT")
+                        .build(),
+                ),
+            );
+        }
     }
 }
 
