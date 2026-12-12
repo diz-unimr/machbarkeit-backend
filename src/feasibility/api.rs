@@ -311,7 +311,6 @@ pub(crate) async fn store_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_oidc_jwt_validator::{OidcConfig, OidcValidator};
     use auth::users::Backend;
     use axum::body::Body;
     use axum_login::AuthManagerLayerBuilder;
@@ -431,7 +430,6 @@ mod tests {
             state.db.clone(),
             client.clone(),
             format!("{}/userinfo", idp.base_url()),
-            OidcValidator::new(OidcConfig::new(String::new(), String::new(), String::new())),
         )
         .await;
 
