@@ -35,4 +35,7 @@ RUN chown -R $USER:$GROUP /app
 USER $USER
 EXPOSE 3000
 
+HEALTHCHECK --interval=30s --timeout=3s --retries=2 \
+    CMD ["wget" ,"--no-verbose" ,"--tries=1","http://localhost:3000" ,"||","exit","1"]
+
 ENTRYPOINT ["/app/machbarkeit-backend"]
