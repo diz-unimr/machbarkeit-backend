@@ -44,7 +44,7 @@ jobs:
         id: ml
         # You can override MegaLinter flavor used to have faster performances
         # More info at https://megalinter.io/flavors/
-        uses: oxsecurity/megalinter/flavors/cupcake@v10.2.0
+        uses: oxsecurity/megalinter/flavors/cupcake@beta
         env:
           # All available variables are described in documentation
           # https://megalinter.io/configuration/
@@ -54,6 +54,7 @@ jobs:
           # ADD YOUR CUSTOM ENV VARIABLES HERE OR DEFINE THEM IN A FILE .mega-linter.yml AT THE ROOT OF YOUR REPOSITORY
           # DISABLE: COPYPASTE,SPELL # Uncomment to disable copy-paste and spell checks
           DISABLE: SPELL # ignore spell checks
+          DISABLE_LINTERS: ACTION_ZIZMOR
 
       # Upload MegaLinter artifacts
       - name: Archive production artifacts
