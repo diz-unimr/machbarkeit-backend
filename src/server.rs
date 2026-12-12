@@ -3,7 +3,6 @@ use crate::config::{AppConfig, Auth, Cors};
 use crate::feasibility::api;
 use crate::feasibility::template;
 use crate::feasibility::websocket;
-use async_oidc_jwt_validator::{OidcConfig, OidcValidator};
 use auth::oidc::DiscoveryDocument;
 use auth::users::Backend;
 use axum::routing::get;
@@ -209,21 +208,7 @@ async fn build_api_router(
                 config.base_url
             ))?);
 
-        // jwt validation config
-        let validation_config = OidcConfig::new(
-            oidc_config.issuer_url,
-            oidc_config.client_id,
-            discovery.jwks_uri,
-        );
-        let validator = OidcValidator::new(validation_config);
-
-        let backend = Backend::new(
-            state.db.clone(),
-            client,
-            discovery.userinfo_endpoint,
-            validator,
-        )
-        .await;
+        let backend = Backend::new(state.db.clone(), client, discovery.userinfo_endpoint).await;
         let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
 
         Ok(router
