@@ -245,6 +245,7 @@ All other responses are returned as is from the feasibility request execution se
 | Property       | Type                                  | Format      | Required | Constraints / Notes |
 |:---------------|:--------------------------------------|:------------|:---------|:--------------------|
 | `id`           | `string`                              | `uuid`      | Yes      | -                   |
+| `created`      | `string`                              | `date-time` | Yes      | -                   |
 | `last_updated` | `string`                              | `date-time` | Yes      | -                   |
 | `name`         | `string`                              | -           | Yes      | -                   |
 | `query`        | [`StructuredQuery`](#structuredquery) | -           | Yes      | -                   |

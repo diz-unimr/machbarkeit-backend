@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "insert into templates (id,name,query,last_updated,user_id) values ($1,$2,$3,$4,$5)\n           returning id as \"id!:_\", name, query as \"query!:_\", last_updated as \"last_updated!:_\", user_id",
+  "query": "insert into templates (id,name,query,created,last_updated,user_id) values ($1,$2,$3,$4,$5,$6)\n           returning id as \"id!:_\", name, query as \"query!:_\", created as \"created!:_\",\n           last_updated as \"last_updated!:_\", user_id",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "last_updated!:_",
+        "name": "created!:_",
         "ordinal": 3,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "created"
+          }
+        }
+      },
+      {
+        "name": "last_updated!:_",
+        "ordinal": 4,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "user_id",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,15 +71,16 @@
       }
     ],
     "parameters": {
-      "Right": 5
+      "Right": 6
     },
     "nullable": [
       true,
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "1562b5459040068de1f053d5495653263950a760d3f36f6e21e06e6b890c2388"
+  "hash": "3bfb98d704508429f3592b06848ef0a9941e4a0bfade637ee310ab01dc458544"
 }
