@@ -1,10 +1,8 @@
 use anyhow::anyhow;
-use async_oidc_jwt_validator::OidcValidator;
 use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum_login::{AuthUser, AuthnBackend, UserId};
-use log::{debug, error};
 use oauth2::{
     AuthorizationCode, CsrfToken, EndpointNotSet, EndpointSet, Scope, TokenResponse,
     basic::{BasicClient, BasicRequestTokenError},
@@ -70,14 +68,6 @@ pub struct User {
     pub access_token: String,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-struct Claims {
-    pub sub: String,
-    pub exp: usize,
-    pub iat: usize,
-    pub iss: String,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum BackendError {
     #[error(transparent)]
@@ -105,16 +95,10 @@ pub struct Backend {
     client: BasicClientSet,
     http_client: reqwest::Client,
     userinfo_endpoint: String,
-    validator: OidcValidator,
 }
 
 impl Backend {
-    pub async fn new(
-        db: SqlitePool,
-        client: BasicClientSet,
-        userinfo_endpoint: String,
-        validator: OidcValidator,
-    ) -> Self {
+    pub async fn new(db: SqlitePool, client: BasicClientSet, userinfo_endpoint: String) -> Self {
         let http_client: reqwest::Client = reqwest::ClientBuilder::new()
             // following redirects opens the client up to SSRF vulnerabilities
             .redirect(reqwest::redirect::Policy::none())
@@ -125,7 +109,6 @@ impl Backend {
             client,
             http_client,
             userinfo_endpoint,
-            validator,
         }
     }
 
@@ -180,23 +163,9 @@ impl AuthnBackend for Backend {
     ) -> Result<Option<Self::User>, Self::Error> {
         match creds {
             Credentials::Bearer(bearer_creds) => {
-                match self
-                    .validator
-                    .validate::<Claims>(bearer_creds.token.as_str())
-                    .await
-                {
-                    Ok(claims) => {
-                        debug!("Valid token for sub: {}", claims.sub);
-
-                        let user = self.login_user(bearer_creds.token).await?;
-
-                        Ok(Some(user))
-                    }
-                    Err(e) => {
-                        error!("Bearer token validation failed: {}", e);
-                        Err(BackendError::JWT(e))
-                    }
-                }
+                // get id token in order to login the user
+                let user = self.login_user(bearer_creds.token).await?;
+                Ok(Some(user))
             }
             Credentials::OAuth(oauth_creds) => {
                 // ensure the CSRF state has not been tampered with
