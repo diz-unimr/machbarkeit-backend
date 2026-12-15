@@ -237,7 +237,7 @@ All other responses are returned as is from the feasibility request execution se
 | `duration` | `integer`                             | `int64`     | Yes      | -                   |
 | `name`     | `string \| null`                      | -           | No       | Nullable            |
 | `query`    | [`StructuredQuery`](#structuredquery) | -           | Yes      | -                   |
-| `result`   | `integer \| null`                     | `int64`     | No       | Nullable            |
+| `result`   | `integer \| null`                     | `int64`     | Yes      | -                   |
 | `status`   | [`ResultState`](#resultstate)         | -           | Yes      | -                   |
 
 #### `FeasibilityTemplate`
