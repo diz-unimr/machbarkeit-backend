@@ -32,6 +32,7 @@ pub(crate) struct FeasibilityTemplate {
     pub(crate) id: Uuid,
     pub(crate) name: String,
     query: JsonValue,
+    created: DateTime<Utc>,
     last_updated: DateTime<Utc>,
     #[serde(skip)]
     user_id: Option<i64>,
@@ -65,11 +66,13 @@ pub(crate) async fn create(
     let name = display(&query).await?;
     let user_id = user_id(auth_session).await;
 
+    let now = Utc::now();
     let template = FeasibilityTemplate {
         id: Uuid::new_v4(),
         name,
         query,
-        last_updated: Utc::now(),
+        created: now,
+        last_updated: now,
         user_id,
     };
 
@@ -80,11 +83,13 @@ pub(crate) async fn create(
 
     let result: FeasibilityTemplate = sqlx::query_as!(
         FeasibilityTemplate,
-        r#"insert into templates (id,name,query,last_updated,user_id) values ($1,$2,$3,$4,$5)
-           returning id as "id!:_", name, query as "query!:_", last_updated as "last_updated!:_", user_id"#,
+        r#"insert into templates (id,name,query,created,last_updated,user_id) values ($1,$2,$3,$4,$5,$6)
+           returning id as "id!:_", name, query as "query!:_", created as "created!:_",
+           last_updated as "last_updated!:_", user_id"#,
         template.id,
         template.name,
         template.query,
+        template.created,
         template.last_updated,
         template.user_id
     )
@@ -151,33 +156,24 @@ pub(crate) async fn update(
 ) -> Result<impl IntoResponse, ApiError> {
     let name = display(&query).await?;
     let user_id = user_id(auth_session).await;
+    let last_updated = Utc::now();
 
-    let template = FeasibilityTemplate {
-        id,
-        name,
-        query,
-        last_updated: Utc::now(),
-        user_id,
-    };
-
-    info!(
-        "Update feasibility template: id={}, name={}",
-        template.id, template.name
-    );
+    info!("Update feasibility template: id={}, name={}", id, name);
 
     let result: FeasibilityTemplate = sqlx::query_as!(
         FeasibilityTemplate,
         r#"update templates set name = $1, query = $2, last_updated = $3
            where id = $4 and user_id is $5
-           returning id as "id!:_", name, query as "query!:_", last_updated as "last_updated!:_", user_id"#,
-        template.name,
-        template.query,
-        template.last_updated,
-        template.id,
-        template.user_id
+           returning id as "id!:_", name, query as "query!:_", created as "created!:_",
+           last_updated as "last_updated!:_", user_id"#,
+        name,
+        query,
+        last_updated,
+        id,
+        user_id
     )
-        .fetch_one(&ctx.db)
-        .await?;
+    .fetch_one(&ctx.db)
+    .await?;
 
     Ok((StatusCode::OK, Json(result)))
 }
@@ -207,6 +203,7 @@ pub(crate) async fn read_all(
             r#"select id as "id!:_",
         name,
         query as "query!:_",
+        created as "created!:_",
         last_updated as "last_updated!:_",
         user_id
         from templates where user_id is $1

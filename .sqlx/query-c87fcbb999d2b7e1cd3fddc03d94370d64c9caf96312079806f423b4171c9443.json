@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "select id as \"id!:_\",\n        name,\n        query as \"query!:_\",\n        last_updated as \"last_updated!:_\",\n        user_id\n        from templates where user_id is $1\n            order by last_updated desc limit $2",
+  "query": "select id as \"id!:_\",\n        name,\n        query as \"query!:_\",\n        created as \"created!:_\",\n        last_updated as \"last_updated!:_\",\n        user_id\n        from templates where user_id is $1\n            order by last_updated desc limit $2",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "last_updated!:_",
+        "name": "created!:_",
         "ordinal": 3,
+        "type_info": "Null",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "created"
+          }
+        }
+      },
+      {
+        "name": "last_updated!:_",
+        "ordinal": 4,
         "type_info": "Null",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "user_id",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -67,8 +78,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "6879b9453e9e7314b3c74c91030a0a9a989d0717f2224f8c6fb934c6ac08c65c"
+  "hash": "c87fcbb999d2b7e1cd3fddc03d94370d64c9caf96312079806f423b4171c9443"
 }
