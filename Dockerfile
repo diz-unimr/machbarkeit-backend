@@ -10,7 +10,7 @@ COPY ./src /app/src
 COPY ./.sqlx /app/.sqlx
 COPY ./migrations /app/migrations
 
-COPY ./auth/Cargo.toml ./auth/Cargo.lock /app/auth/
+COPY ./auth/Cargo.toml /app/auth/
 COPY ./auth/src /app/auth/src
 
 RUN cargo build --release
