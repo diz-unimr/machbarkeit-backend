@@ -158,7 +158,13 @@ fn build_cors_layer(config: Option<Cors>) -> Result<CorsLayer, anyhow::Error> {
 
         Ok(CorsLayer::new()
             .allow_credentials(true)
-            .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::DELETE,
+                Method::OPTIONS,
+            ])
             .allow_origin(origins)
             .expose_headers([LOCATION])
             .allow_headers([AUTHORIZATION, CONTENT_TYPE]))
