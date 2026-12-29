@@ -1,4 +1,4 @@
-FROM rust:1.100.1-alpine3.24 AS build
+FROM rust:1.101.0-alpine3.24 AS build
 
 RUN set -ex && \
     apk add --no-progress --no-cache \
@@ -15,7 +15,7 @@ COPY ./auth/src /app/auth/src
 
 RUN cargo build --release
 
-FROM alpine:3.24 AS run
+FROM alpine:3.25 AS run
 
 RUN apk add --no-progress --no-cache tzdata
 
