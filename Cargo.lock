@@ -285,9 +285,9 @@ dependencies = [
 
 [[package]]
 name = "axum-reverse-proxy"
-version = "2.4.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fc7d76335475f8fb5312cb38dceceeba6d9ebccfe3c5e06fa871579a5cf4965"
+checksum = "b4f9f053c27020e3ffdcd5c3fa6c89e334e40270a2ce2f4c061a5232c37aacc5"
 dependencies = [
  "axum",
  "bytes",
